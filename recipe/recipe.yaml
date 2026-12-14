@@ -1,14 +1,14 @@
 context:
   name: csp-gateway
-  version: "3.0.0"
+  version: "3.1.0"
 
 recipe:
   name: ${{ name|lower }}
   version: ${{ version }}
 
 source:
-  url: https://files.pythonhosted.org/packages/6e/f9/83ad406986dc428bd4ced8c2a4768f50154876749a79c1f95c86a28f9c7c/csp_gateway-${{ version }}.tar.gz
-  sha256: a616e5e8b162f7a84dbb04fefec05364c969c8a19b05a388840c17b0dad976a8
+  url: https://files.pythonhosted.org/packages/14/5c/386d716b701ac9ec2c5f323be0594c7848d067bca3ec2ba55f89cc62fd4e/csp_gateway-${{ version }}.tar.gz
+  sha256: 2c848f4517f9912fe459bdd54c399d0a03a995fb236ce5ba7274e927718c19c7
 
 build:
   number: 0
@@ -17,8 +17,14 @@ outputs:
   - package:
       name: ${{ name|lower }}
     build:
-      noarch: python
-      script: python -m pip install . -vv --no-deps --no-build-isolation
+      skip:
+        - match(python, "<3.11")
+      script:
+        - if: win
+          then: set "PYO3_PYTHON=%PYTHON%"
+          else: export PYO3_PYTHON="$PYTHON"
+        - python -m pip install . -vv --no-deps --no-build-isolation
+        - cargo-bundle-licenses --format yaml --output THIRDPARTY.yml
       python:
         entry_points:
           - cspgateway-start = csp_gateway.server.cli:main
@@ -26,15 +32,19 @@ outputs:
           - csp-gateway-start = csp_gateway.server.cli:main
           - csp_gateway_start = csp_gateway.server.cli:main
     requirements:
+      build:
+        - ${{ compiler("c") }}
+        - ${{ stdlib("c") }}
+        - ${{ compiler("rust") }}
+        - cargo-bundle-licenses
       host:
-        - python ${{ python_min }}.*
+        - python
         - pip
         - hatchling
-        - hatch-js
-        - hatch-multi
-        - pnpm
+        - hatch-multi >=1
+        - hatch-rs >=0.6.1
       run:
-        - python >=${{ python_min }}
+        - python
         - atomic-counter >=0.1.3
         - ccflow >=0.8.0,<1
         - colorlog
@@ -42,59 +52,67 @@ outputs:
         - deprecation
         - duckdb >=1.4.1,<2
         - fastapi >=0.110
+        - httptools
         - fsspec
         - httpx2
         - hydra-core
         - janus
+        - lerna
+        - meteorjson
         - omegaconf
         - orjson
-        - perspective >=5.2,<6
+        - perspective >=5.12,<5.13
         - psutil
         - pyarrow
         - pydantic >=2,<3
-        - spaday >=0.9.0
+        - spaday >=0.13.0,<1
         - spaday-dagre >=0.2.3
-        - spaday-perspective >=0.7.0
-        - spaday-regular-layout >=0.2.6
+        - spaday-perspective ==0.11.0
+        - spaday-regular-layout >=0.3.3
         - spaday-trees >=0.2.3
         - spaday-webawesome >=0.4.0
-        - uvicorn >=0.28.1,<0.41
-        - uvloop
+        - transports >=0.12
+        - uvicorn >=0.28.1,<0.56
+        - if: not win
+          then: uvloop
         - websockets
         # Client
-        - httpx2
         - jsonref
         - nest-asyncio
         - packaging
-        - pydantic >=2,<3
     tests:
       - python:
           imports:
             - csp_gateway
             - csp_gateway.server
             - csp_gateway.client
+            - csp_gateway.csp_gateway
           pip_check: true
-          python_version:
-            - ${{ python_min }}.*
-            - "*" # hydra needs 3.14 support
-      - script:
-          - csp-gateway-start --help
-        requirements:
-          run:
-            - python <3.14 # hydra needs 3.14 support
+      - if: match(python, "<3.14")
+        then:
+          script:
+            - csp-gateway-start --help
+    about:
+      license_file:
+        - LICENSE
+        - THIRDPARTY.yml
+
   - package:
       name: ${{ name|lower }}-client
     build:
       noarch: python
-      script: python -m pip install . -vv --no-deps --no-build-isolation
+      script:
+        # The client uses the Python implementation without the Rust extension.
+        env:
+          HATCH_BUILD_NO_HOOKS: "true"
+        content:
+          - python -m pip install . -vv --no-deps --no-build-isolation
     requirements:
       host:
         - python ${{ python_min }}.*
         - pip
         - hatchling
-        - hatch-js
-        - hatch-multi
-        - pnpm
+        - hatch-multi >=1
       run:
         - python >=${{ python_min }}
         - httpx2
