@@ -11,7 +11,7 @@ source:
   sha256: 2c848f4517f9912fe459bdd54c399d0a03a995fb236ce5ba7274e927718c19c7
 
 build:
-  number: 0
+  number: 1
 
 outputs:
   - package:
